@@ -112,6 +112,20 @@ class Cache:
         self.miss_cause = clean(cause) if isinstance(cause, str) else None
 
 
+def _context_tokens(data) -> float | None:
+    """Tokens in the context window, counted as `used_percentage` counts them: the last
+    request's input, cached or not, without its output. None before the first response.
+
+    Not `total_input_tokens`: older versions summed it over the session.
+    """
+    usage = _dig(data, "context_window", "current_usage")
+    keys = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+    counts = [_count(_dig(usage, key)) for key in keys]
+    if all(count is None for count in counts):
+        return None
+    return sum(count or 0 for count in counts)
+
+
 class Session:
     def __init__(self, data: dict):
         model = _str(_dig(data, "model", "display_name")) or _str(_dig(data, "model", "id"))
@@ -124,6 +138,7 @@ class Session:
         self.agent = clean(agent) if agent else None
         self.cost = _count(_dig(data, "cost", "total_cost_usd"))
         self.context_percent = _num(_dig(data, "context_window", "used_percentage"))
+        self.context_tokens = _context_tokens(data)
         cwd = _path(data.get("cwd"))
         self.project_dir = _path(_dig(data, "workspace", "project_dir")) or cwd
         self.current_dir = _path(_dig(data, "workspace", "current_dir")) or cwd

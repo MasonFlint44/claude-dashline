@@ -8,6 +8,7 @@ def test_startup_capture():
     s = make_session("startup")
     assert (s.model, s.effort, s.fast, s.cost) == ("Opus 5.5", "medium", False, 0.0)
     assert s.context_percent is None  # null until the first response
+    assert s.context_tokens is None
     assert s.cache is None
     assert s.windows == {}
     assert s.project_dir == "/home/user/project"
@@ -17,6 +18,7 @@ def test_after_first_response_capture():
     s = make_session()
     assert s.model == "Sonnet 5.5"
     assert s.context_percent == 4
+    assert s.context_tokens == 42281  # input, cache writes and cache reads; no output
     assert s.cache.observed and s.cache.warm
     assert s.cache.ttl == "1h"
     assert s.cache.recache_tokens == 42281
@@ -118,6 +120,24 @@ def test_numbers_that_are_not_finite_read_as_missing(value):
     assert s.cost is None
     assert s.context_percent is None
     assert s.windows == {}
+
+
+@pytest.mark.parametrize(
+    ("usage", "tokens"),
+    [
+        ({"input_tokens": 5, "cache_read_input_tokens": 100}, 105),  # a missing part is 0
+        ({"input_tokens": 5, "cache_read_input_tokens": -1}, 5),  # so is a bad one
+        ({"input_tokens": 0}, 0),
+        ({"output_tokens": 20}, None),
+        ({}, None),
+        ("x", None),
+        (None, None),
+    ],
+)
+def test_context_tokens(usage, tokens):
+    # total_input_tokens is never used: older versions summed it over the session.
+    window = {"total_input_tokens": 999, "current_usage": usage}
+    assert stdin.Session({"context_window": window}).context_tokens == tokens
 
 
 def test_nan_from_json_text_reads_as_missing():

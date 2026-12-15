@@ -32,7 +32,7 @@ def test_after_first_response_golden():
     assert lines_text(make_session(), make_ctx(120)) == [
         # Line 2: 116 usable - "7d" " 17%" (7) = 109 free; one bar gets a third, 36.
         # Context matches it; line 1 has 77 left.
-        "Sonnet 5.5 · high · $0.09 │ context ▆" + "▁" * 35 + " 4%",
+        "Sonnet 5.5 · high · $0.09 │ context ▆" + "▁" * 35 + " 4% 42k",
         "7d " + "▆" * 6 + "▁" * 30 + " 17%",
     ]
 
@@ -44,7 +44,10 @@ def test_startup_has_no_bars():
 def test_busy_golden_120():
     assert lines_text(make_session(**BUSY), make_ctx(120)) == [
         # Line 2: 116 - 7 - 14 - 2 (gap) = 93 free, a third each = 31; context matches.
-        "Sonnet 5.5 · xhigh ↯ · @code-reviewer · $11.80 │ context " + "▆" * 13 + "▁" * 18 + " 41%",
+        "Sonnet 5.5 · xhigh ↯ · @code-reviewer · $11.80 │ context "
+        + "▆" * 13
+        + "▁" * 18
+        + " 41% 42k",
         "5h " + "▆" * 7 + "▁" * 24 + " 22%  7d " + "▆" * 23 + "▁" * 8 + " 74% (2d4h)",
     ]
 
@@ -205,22 +208,22 @@ def test_session_items(overrides, start):
 @pytest.mark.parametrize(
     ("cache", "tail"),
     [
-        ({"expires_at": NOW + 3000}, " 4%"),  # warm, an hour cache, 50 min left
-        ({"expires_at": NOW + 400}, " 4% ⧗ 7m"),  # within 10 min of expiry
-        ({"ttl": "5m", "expires_at": NOW + 200}, " 4%"),
-        ({"ttl": "5m", "expires_at": NOW + 50}, " 4% ⧗ 50s"),  # within 1 min on a 5m cache
-        ({"expires_at": NOW - 5}, " 4% cache cold ↻42k"),  # expired before the CLI noticed
+        ({"expires_at": NOW + 3000}, " 4% 42k"),  # warm, an hour cache, 50 min left
+        ({"expires_at": NOW + 400}, " 4% 42k ⧗ 7m"),  # within 10 min of expiry
+        ({"ttl": "5m", "expires_at": NOW + 200}, " 4% 42k"),
+        ({"ttl": "5m", "expires_at": NOW + 50}, " 4% 42k ⧗ 50s"),  # within 1 min on a 5m cache
+        ({"expires_at": NOW - 5}, " 4% 42k cache cold ↻42k"),  # expired before the CLI noticed
         (
             {"warm": False, "last_miss_cause": {"causes": ["ttl_expired_1h"]}},
-            " 4% cache cold (idle) ↻42k",
+            " 4% 42k cache cold (idle) ↻42k",
         ),
-        ({"warm": False, "last_miss_cause": {"causes": ["unknown"]}}, " 4% cache cold ↻42k"),
+        ({"warm": False, "last_miss_cause": {"causes": ["unknown"]}}, " 4% 42k cache cold ↻42k"),
         (
             {"warm": False, "last_miss_cause": {"causes": ["new_cause"]}},
-            " 4% cache cold (new cause) ↻42k",
+            " 4% 42k cache cold (new cause) ↻42k",
         ),
-        ({"warm": False, "recache_tokens_if_cold": 0}, " 4% cache cold"),
-        ({"warm": False, "caching_observed": False}, " 4%"),  # provider reports no caching
+        ({"warm": False, "recache_tokens_if_cold": 0}, " 4% 42k cache cold"),
+        ({"warm": False, "caching_observed": False}, " 4% 42k"),  # provider reports no caching
     ],
 )
 def test_cache_state(cache, tail):
@@ -417,6 +420,59 @@ def test_context_bar_keeps_the_plan_width_before_the_cache_detail():
     first, second = lines
     assert first.endswith("57% cache cold")  # the detail went, not the bar's cells
     assert cells(first, "context") == cells(second, "5h")
+
+
+# ---- the context bar's token count ----
+
+
+def usage(tokens):
+    return {"used_percentage": 41, "current_usage": {"cache_read_input_tokens": tokens}}
+
+
+@pytest.mark.parametrize(("tokens", "text"), [(123_000, "123k"), (1_240_000, "1.2M"), (950, "954")])
+def test_context_shows_its_tokens_after_the_percent(tokens, text):
+    # The capture's uncached tokens don't count here: 2 input, 514 cache writes.
+    usage_ = usage(tokens)
+    usage_["current_usage"].update(input_tokens=4, cache_creation_input_tokens=0)
+    first = lines_text(make_session(context_window=usage_), make_ctx(120))[0]
+    assert first.endswith(f" 41% {text}")
+
+
+def test_token_count_is_dim():
+    ctx = make_ctx(120, color=True)
+    line = layout.lay_out(make_session(), ctx, [])[0]
+    assert line[-1] == ("42k", ctx.p.sgr("inactive"))
+
+
+def test_no_token_count_without_usage():
+    s = make_session(context_window={"used_percentage": 41, "current_usage": None})
+    assert lines_text(s, make_ctx(120))[0].endswith(" 41%")
+
+
+def test_token_count_goes_after_the_agent_and_before_the_cache_detail():
+    cold = {"warm": False, "last_miss_cause": {"causes": ["tools_changed"]}}
+    s = make_session(agent={"name": "code-reviewer"}, prompt_cache=cold)
+    shown = []
+    for columns in range(160, 50, -1):
+        first = lines_text(s, make_ctx(columns), [Bar("5h", 22), Bar("7d", 48)], "Max")[0]
+        state = ("@code-reviewer" in first, " 4% 42k" in first, "(tools changed)" in first)
+        if "context 4%" not in first and (not shown or shown[-1] != state):
+            shown.append(state)
+    assert shown == [
+        (True, True, True),
+        (False, True, True),
+        (False, False, True),
+        (False, False, False),
+    ]
+
+
+def test_the_bar_is_as_wide_with_a_token_count_as_without():
+    plan = [Bar("5h", 22), Bar("7d", 48)]
+    bare = make_session(context_window={"current_usage": None})
+    for columns in range(50, 160):
+        ctx = make_ctx(columns)
+        first, without = (lines_text(s, ctx, plan, "Max")[0] for s in (make_session(), bare))
+        assert cells(first, "context") == cells(without, "context"), (columns, first)
 
 
 def test_truncate_stops_where_a_wide_character_did_not_fit():

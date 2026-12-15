@@ -50,7 +50,7 @@ from live calls to the endpoints on 2026-11-03.
 | fast mode | `fast_mode` (bool; present in the input but missing from the documented schema) |
 | session cost | `cost.total_cost_usd` (read from one process-wide cost ledger; Phase 0, E1, checks whether subagents are included) |
 | session churn | `cost.total_lines_added` / `total_lines_removed` (Claude's Edit/Write lines) |
-| context | `context_window.used_percentage`, `context_window_size` |
+| context | `context_window.used_percentage`, `context_window_size`; tokens in use: `current_usage` `input_tokens` + `cache_creation_input_tokens` + `cache_read_input_tokens`, what the percent counts (not `total_input_tokens`, a session total in older versions) |
 | prompt cache | `prompt_cache.{warm, caching_observed, ttl, expires_at, recache_tokens_if_cold, last_miss_cause}` |
 | plan windows | `rate_limits.five_hour` / `seven_day` (subscribers) |
 | gateway spend | `rate_limits.spend_limit.{used_percentage, used_usd, limit_usd, period, resets_at}` |
@@ -327,7 +327,8 @@ Ultra │ 5h ▆▆▆▆▆▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁�
 ```
 
 1. **Session (placement P3, settled 11/4):**
-   `model · effort fast · agent · cost │ context ▆▆▆▁▁▁ 41% <cache state>`.
+   `model · effort fast · agent · cost │ context ▆▆▆▁▁▁ 41% 82k <cache state>`.
+   The token count (dim, `82k` / `1.2M`) was added 12/15, asked by the author.
    A dot goes between model and effort (matches Claude Code's own footer); no dot
    between effort and the fast glyph. The
    cache state sits right after the context bar. It's about the prompt, and its
@@ -368,7 +369,7 @@ E1 (plan name on line 1), E2 (bars stretch to fill each line).
 
 | Bar | Line | Source | Shown when |
 |---|---|---|---|
-| `context` | 1 | stdin `context_window.used_percentage` | after the first response |
+| `context` | 1 | stdin `context_window.used_percentage`, then the tokens in use from `current_usage` | after the first response |
 | `5h` | 2 | `limits[kind=session]`, fallback stdin `five_hour` | the row exists |
 | `7d` | 2 | `limits[kind=weekly_all]`, fallback stdin `seven_day` | the row exists |
 | model-scoped (`Fable`, …) | 2 | `limits[kind=weekly_scoped, scope.model]` | current model matches the scope (even at 0%), or its percent is above 0 (11/5) |
@@ -465,7 +466,7 @@ same label is dropped (0.2.0: one long label pushed 5h and 7d off the row).
 
 ### Narrow terminals
 
-Line 1 drop order: agent → cache text (glyph stays) → the end of a long model name
+Line 1 drop order: agent → the context token count → cache text (glyph stays) → the end of a long model name
 (down to 16 columns) → the context bar's cells, down to 8 → the bar (it turns into
 text, and the dropped detail comes back if it fits beside the text). Effort, cost and
 context never drop; only an extremely narrow line is cut short. Bars follow the overflow rule
