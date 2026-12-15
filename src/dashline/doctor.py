@@ -100,12 +100,13 @@ def program_missing(why: str, program: str) -> bool:
     name = program.replace("\\", "/").rsplit("/", 1)[-1].lower().replace(" ", "")
     # Python's own "can't open file … No such file" is the script missing, not Python;
     # a FileNotFoundError inside dashline names no program.
-    return (
-        "can'topenfile" not in said
-        and bool(name)
-        and name in said
-        and any(s in said for s in NOT_FOUND)
-    )
+    if "can'topenfile" in said or not name:
+        return False
+    # sh (dash) says `python3: Permission denied` for a name it can't find when PATH has
+    # a folder the user can't open; WSL adds Windows' PATH, which can have some.
+    if name == program.lower() and f"{name}:permissiondenied" in said:
+        return True
+    return name in said and any(s in said for s in NOT_FOUND)
 
 
 def failure_fix(why: str, program: str) -> str | None:

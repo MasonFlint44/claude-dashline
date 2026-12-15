@@ -606,7 +606,8 @@ def test_command_broken_python(installed, tmp_path):
     set_settings(installed, data)
     status, text, fix = check(installed, "command", tmp_path)
     assert status == "fail"
-    assert "not found" in text
+    # dash says "Permission denied" when this machine's PATH has a folder it can't open.
+    assert "not found" in text or "Permission denied" in text
     if host.WINDOWS:  # no full path with spaces runs in both of its shells
         assert fix == (
             "no-such-python3 must be on the PATH Claude Code sees: install Python, or add "
@@ -614,6 +615,24 @@ def test_command_broken_python(installed, tmp_path):
         )
     else:
         assert fix == "no-such-python3 must be on the PATH Claude Code sees, or use a full path"
+
+
+@pytest.mark.skipif(host.WINDOWS, reason="folder permissions")
+def test_command_broken_python_with_an_unopenable_path_folder(installed, tmp_path):
+    closed = tmp_path / "closed"
+    closed.mkdir()
+    env = dict(installed, PATH=f"{closed}{os.pathsep}{os.environ['PATH']}")
+    data = get_settings(installed)
+    command = data["statusLine"]["command"]
+    data["statusLine"]["command"] = "no-such-python3" + command[command.index(" ") :]
+    set_settings(installed, data)
+    closed.chmod(0)
+    try:
+        status, _, fix = check(env, "command", tmp_path)
+    finally:
+        closed.chmod(0o700)
+    assert status == "fail"
+    assert fix == "no-such-python3 must be on the PATH Claude Code sees, or use a full path"
 
 
 def test_command_script_missing(installed, isolated_home, tmp_path):
@@ -1738,6 +1757,13 @@ def test_a_missing_python_is_one_the_reason_names():
     assert doctor.program_missing("bash: python3: command not found", "python3")
     assert doctor.program_missing("The term 'py' is not recognized as a name", "py")
     assert doctor.program_missing("C:/Py/python.exe: No such file", "C:\\Py\\python.exe")
+    assert doctor.program_missing("sh: 1: python3: Permission denied", "python3")
+    # A full path was found, so it's the file that can't be run; and a file dashline
+    # can't open says nothing about Python.
+    assert not doctor.program_missing("sh: 1: /x/python3: Permission denied", "/x/python3")
+    assert not doctor.program_missing(
+        "PermissionError: [Errno 13] Permission denied: '/usr/lib/python3/x'", "python3"
+    )
     assert not doctor.program_missing(
         "FileNotFoundError: [Errno 2] No such file or directory: 'x.json'", "py"
     )
