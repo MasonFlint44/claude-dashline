@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 — 2026-12-15
+
+- The context bar shows how many tokens are in use after its percent:
+  `context ▆▆▁▁ 41% 82k`. It counts what the percent counts, the last request's input
+  (cached or not), and shows nothing before the first response or right after
+  `/compact`. When line 1 is narrow, the count goes after the agent and before the
+  cache detail, so the bar is as wide as it was without it.
+- `/dashline:doctor` says to put Python on PATH, or use a full path, also when the shell
+  reports a missing Python as `Permission denied`. It does that when PATH has a folder
+  you can't open, as Windows' PATH can give WSL.
+
 ## 0.2.1 — 2026-11-08
 
 - dashline's folders are named after it: the copy is in `~/.claude/scripts/dashline/`
