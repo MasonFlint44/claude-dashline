@@ -127,7 +127,7 @@ def test_numbers_that_are_not_finite_read_as_missing(value):
     [
         ({"input_tokens": 5, "cache_read_input_tokens": 100}, 105),  # a missing part is 0
         ({"input_tokens": 5, "cache_read_input_tokens": -1}, 5),  # so is a bad one
-        ({"input_tokens": 0}, 0),
+        ({"input_tokens": 0, "cache_read_input_tokens": 0}, None),  # after /compact
         ({"output_tokens": 20}, None),
         ({}, None),
         ("x", None),
