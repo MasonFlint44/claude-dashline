@@ -114,16 +114,14 @@ class Cache:
 
 def _context_tokens(data) -> float | None:
     """Tokens in the context window, counted as `used_percentage` counts them: the last
-    request's input, cached or not, without its output. None before the first response.
+    request's input, cached or not, without its output. None before the first response,
+    and after /compact until the next one, when they can all be 0.
 
     Not `total_input_tokens`: older versions summed it over the session.
     """
     usage = _dig(data, "context_window", "current_usage")
     keys = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
-    counts = [_count(_dig(usage, key)) for key in keys]
-    if all(count is None for count in counts):
-        return None
-    return sum(count or 0 for count in counts)
+    return sum(_count(_dig(usage, key)) or 0 for key in keys) or None
 
 
 class Session:
