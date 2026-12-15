@@ -38,9 +38,10 @@ installed; dashline's command works in either.
 ![dashline on Pro, Team, Enterprise and API-key accounts, at a limit, and mid-rebase](docs/plans.svg)
 
 **Line 1, the session:** model, effort level, fast mode, the agent you're talking to,
-the session's cost so far (subagents included), and a context-window bar. A prompt cache
-about to expire shows a countdown. Once it has gone cold, the line says why (e.g.
-"tools changed") and how many tokens the next request will write back into the cache.
+the session's cost so far (subagents included), and a context-window bar with its
+percent and token count (`41% 82k`). A prompt cache about to expire shows a countdown.
+Once it has gone cold, the line says why (e.g. "tools changed") and how many tokens the
+next request will write back into the cache.
 
 **Line 2, the plan:** the plan's name (and days left in a trial), then one bar per
 limit: the 5-hour window, the week, a model's weekly limit (e.g. Fable) while you use
@@ -64,7 +65,7 @@ branch pushed to GitHub opens its compare page. That includes GitHub Enterprise
 When the terminal is narrow, detail goes in a fixed order. Bars stay on their own
 line: plan bars turn into text from the last one back (`credits 12%`), then all of
 them (`5h 81%`). Line 1 keeps the context bar as wide as the plan bars while it drops
-the agent and the cache detail and cuts a long model name short with `…`; only then
+the agent, the token count and the cache detail and cuts a long model name short with `…`; only then
 does the bar shrink, and it turns into text last. Line 3 drops line counts before
 names. Nothing wraps.
 

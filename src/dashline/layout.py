@@ -9,9 +9,9 @@ Bar widths (PLAN §4 rules): plan bars share one width, a third of line 2's free
 at most and 1/n of it with n bars, never under 8. The context bar matches it, limited by
 the room left on line 1. Line 1 is the session and line 2 the plan; bars never move
 between them. When line 2 is too narrow, its trailing bars turn into text (`label NN%`)
-one at a time. On line 1 the context bar keeps that width while the agent, the cache
-detail and the end of a long model name go; only then does it shrink, down to 8, and
-turn into text. Lines never wrap.
+one at a time. On line 1 the context bar keeps that width while the agent, the token
+count, the cache detail and the end of a long model name go; only then does it shrink,
+down to 8, and turn into text. Lines never wrap.
 """
 
 from __future__ import annotations
@@ -64,10 +64,17 @@ MISS_CAUSES = {
 class Bar:
     """One bar. At 100% it is simply full (and coral), countdown and all: no special case."""
 
-    def __init__(self, label: str, percent: float, resets_at: float | None = None):
+    def __init__(
+        self,
+        label: str,
+        percent: float,
+        resets_at: float | None = None,
+        tokens: float | None = None,
+    ):
         self.label = label
         self.percent = percent
         self.resets_at = resets_at
+        self.tokens = tokens  # the context bar's count, drawn after the percent
 
 
 class Ctx:
@@ -122,6 +129,8 @@ def truncate(line: list, limit: int, ellipsis: str, style: str) -> list:
 
 def bar_suffix(bar: Bar, ctx: Ctx, countdown: bool) -> list:
     out = [(" ", ""), ctx.seg(bars.percent_text(bar.percent), "text")]
+    if bar.tokens is not None:
+        out += [(" ", ""), ctx.seg(bars.tokens(bar.tokens), "inactive")]
     # The percent as shown: `70%` gets its countdown even at 69.6.
     if countdown and bar.resets_at and bars.round_half_up(bar.percent) >= bars.COUNTDOWN_FROM:
         left = bar.resets_at - ctx.now
@@ -257,7 +266,7 @@ def context_width(ctx: Ctx, text_w: int, tail_w: int, context: Bar, share: int) 
 
 
 def line_1(text: list, context: Bar | None, cells: int | None, tail: list, ctx: Ctx) -> list:
-    """`text │ context ▆▆▁▁ 41% tail`; cells=None draws the context bar as text."""
+    """`text │ context ▆▆▁▁ 41% 82k tail`; cells=None draws the context bar as text."""
     line = list(text)
     if context:
         if line:
@@ -278,19 +287,23 @@ def line_2(plan: list, drawn: int, cells: int | None, prefix, suffix, ctx, count
 
 def fit_line_1(session, ctx: Ctx, context: Bar | None, share: int, label: str | None) -> list:
     """Line 1. The context bar keeps the plan-bar width (`share`) while detail goes: the
-    agent, then the cache detail, then the end of a long model name. Only with all of it
-    gone does the bar shrink, down to 8; then it turns into text, and then the line is
-    cut short. So a wider terminal never shows a narrower bar.
+    agent, then the token count, then the cache detail, then the end of a long model
+    name. Only with all of it gone does the bar shrink, down to 8; then it turns into
+    text, and then the line is cut short. So a wider terminal never shows a narrower bar.
     """
-    # (with the agent, compact cache text, model name cut short), most detail first
-    variants = [(True, False, False), (False, False, False), (False, True, False)]
-    if not session.agent:
-        del variants[0]
-    variants.append((False, True, True))
+    # (with the agent, with the token count, compact cache text, model name cut short),
+    # most detail first
+    variants = [(False, False, False, False), (False, False, True, False)]
+    if context and context.tokens is not None:
+        variants.insert(0, (False, True, False, False))
+    if session.agent:
+        variants.insert(0, (True, True, False, False))
+    variants.append((False, False, True, True))
     model_w = cols(session.model or "")
 
-    def build(with_agent, compact, short, cells):
+    def build(with_agent, with_tokens, compact, short, cells):
         """(line, the bar's cells) for a variant, or None if it can't have a bar."""
+        bar = context if with_tokens or not context else Bar(context.label, context.percent)
         tail = cache_state(session, ctx, compact)
         # After the context bar a space; with no bar, the cache is one more item.
         lead = (" ", "") if context else ctx.seg(ctx.g["sep_item"], "inactive")
@@ -300,14 +313,14 @@ def fit_line_1(session, ctx: Ctx, context: Bar | None, share: int, label: str | 
             if model_w <= MODEL_MIN:
                 return None
             # Cut just enough for the bar at `cells` (or the text) to fit.
-            full = line_1(session_items(session, ctx, label, with_agent), context, cells, tail, ctx)
+            full = line_1(session_items(session, ctx, label, with_agent), bar, cells, tail, ctx)
             model_max = max(MODEL_MIN, model_w - (width(full) - ctx.width))
         text = session_items(session, ctx, label, with_agent, model_max)
         if cells is not None:
-            cells = context_width(ctx, width(text), width(tail), context, cells)
+            cells = context_width(ctx, width(text), width(tail), bar, cells)
             if cells is None:
                 return None
-        return line_1(text, context, cells, tail, ctx), cells
+        return line_1(text, bar, cells, tail, ctx), cells
 
     if context:
         best = None  # each variant leaves more room, so the last that fits is widest
@@ -341,7 +354,7 @@ def lay_out(
     """
     context = None
     if session.context_percent is not None:
-        context = Bar("context", session.context_percent)
+        context = Bar("context", session.context_percent, tokens=session.context_tokens)
     label_on_line1 = plan_label if not plan else None
     prefix = []
     if plan and plan_label:

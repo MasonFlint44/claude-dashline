@@ -15,6 +15,12 @@ NOW = 1793836800.0
 INDENT = "  "  # Claude Code draws the statusline two columns in (Phase 0, E5)
 
 
+def _context(percent, size=200_000):
+    """`context_window` at a percent of a window of `size` tokens."""
+    used = {"cache_read_input_tokens": size * percent // 100}
+    return {"used_percentage": percent, "context_window_size": size, "current_usage": used}
+
+
 def _session(**overrides):
     from dashline.stdin import Session
 
@@ -22,7 +28,7 @@ def _session(**overrides):
         "model": {"id": "claude-opus-5-5", "display_name": "Opus 5.5"},
         "effort": {"level": "high"},
         "cost": {"total_cost_usd": 4.12},
-        "context_window": {"used_percentage": 41},
+        "context_window": _context(41),
         "workspace": {"project_dir": "/home/user/claude-dashline"},
         "prompt_cache": {
             "caching_observed": True,
@@ -80,7 +86,7 @@ def scenarios() -> dict:
         ),
         "pro": (
             "Pro, deep into the 5-hour window, uncommitted work",
-            _session(context_window={"used_percentage": 63}),
+            _session(context_window=_context(63)),
             [_bar("5h", 81, 100 * 60), _bar("7d", 34, 4 * 86400)],
             "Pro",
             _repo(
@@ -114,7 +120,7 @@ def scenarios() -> dict:
         ),
         "enterprise": (
             "Enterprise: usage-based seat, the monthly cap is the only bar",
-            _session(context_window={"used_percentage": 18}, cost={"total_cost_usd": 2.37}),
+            _session(context_window=_context(18), cost={"total_cost_usd": 2.37}),
             [_bar("month", 18)],
             "Enterprise",
             _repo(
@@ -131,7 +137,7 @@ def scenarios() -> dict:
                 model=sonnet,
                 effort={"level": "medium"},
                 cost={"total_cost_usd": 0.57},
-                context_window={"used_percentage": 12},
+                context_window=_context(12),
             ),
             [],
             "API",
@@ -140,7 +146,7 @@ def scenarios() -> dict:
         ),
         "limit": (
             "Pro at its 5-hour limit after the cache went cold",
-            _session(prompt_cache=_cold_cache(), context_window={"used_percentage": 57}),
+            _session(prompt_cache=_cold_cache(tokens=114_000), context_window=_context(57)),
             [_bar("5h", 100, 72 * 60), _bar("7d", 71, 2 * 86400 + 5 * 3600)],
             "Pro",
             _repo(),
@@ -169,7 +175,7 @@ def scenarios() -> dict:
             "Ultra with four bars at 80 columns: credits turns into text",
             _session(
                 model={"id": "claude-fable-5-1", "display_name": "Fable 5.1"},
-                context_window={"used_percentage": 22},
+                context_window=_context(22),
             ),
             [
                 _bar("5h", 38, 3 * 3600),
@@ -202,7 +208,7 @@ def _ultra_fable(**repo):
         effort={"level": "xhigh"},
         fast_mode=True,
         cost={"total_cost_usd": 11.8},
-        context_window={"used_percentage": 63},
+        context_window=_context(63),
         prompt_cache={"caching_observed": True, "warm": True, "ttl": "1h", "expires_at": NOW + 180},
     )
     plan = [_bar("7d", 48, 3 * 86400), _bar("Fable", 24, 3 * 86400), _bar("credits", 12)]
